@@ -1,5 +1,31 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## HSBC Open Banking Demo (UK Sandbox)
+
+Demo of the Account Information flow: click "Get transactions" to redirect to HSBC consent; after the user consents, transactions are displayed.
+
+### Setup
+
+1. **Certificates** (in the `cers/` folder):
+   - `cers/private.key` – private key (already present)
+   - `cers/Transport.crt` – Transport certificate (download from Dev Hub after creating the project)
+
+2. **Environment variables** – copy `.env.example` to `.env.local` and fill in:
+   - `HSBC_CLIENT_ID` – from the project page on [Dev Hub](https://develop.hsbc.com)
+   - `HSBC_KID` – Key ID from the project page
+   - `HSBC_REDIRECT_URI` – callback URL (must match the Redirect URL registered in the Software statement), e.g. `http://localhost:3000/callback`
+   - `HSBC_FAPI_FINANCIAL_ID` – from API Information / well-known on the portal
+
+3. In Dev Hub, when creating the project, add **Redirect URLs** that match `HSBC_REDIRECT_URI` (e.g. `http://localhost:3000/callback`).
+
+### Run
+
+```bash
+pnpm dev
+```
+
+Open http://localhost:3000, click "Get transactions (HSBC consent)", sign in with a [test customer profile](https://develop.hsbc.com/open-banking-sandbox-customer-test-profiles) from the HSBC sandbox, then view transactions on the callback page.
+
 ## Getting Started
 
 First, run the development server:
