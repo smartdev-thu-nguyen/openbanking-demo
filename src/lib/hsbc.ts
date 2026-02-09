@@ -270,7 +270,8 @@ export async function exchangeCodeForToken(
 ): Promise<{
   access_token: string;
   refresh_token?: string;
-  expires_in?: string;
+  /** Seconds until access_token expires (OAuth2 standard) */
+  expires_in?: number;
 }> {
   const clientAssertion = await createClientAssertion(
     clientId,
@@ -295,11 +296,88 @@ export async function exchangeCodeForToken(
     const text = await res.text();
     throw new Error(`Exchange token error ${res.status}: ${text}`);
   }
-  return (await res.json()) as {
+  const data = (await res.json()) as {
     access_token: string;
     refresh_token?: string;
-    expires_in?: string;
+    expires_in?: number;
   };
+  if (typeof data.expires_in === "string") data.expires_in = Number.parseInt(data.expires_in, 10);
+  return data;
+}
+
+/** Đổi refresh_token lấy access_token mới (grant_type=refresh_token). */
+export async function refreshAccessToken(
+  refreshToken: string,
+  clientId: string,
+  kid: string
+): Promise<{
+  access_token: string;
+  refresh_token?: string;
+  expires_in?: number;
+  refresh_token_expires_in?: number;
+}> {
+  const clientAssertion = await createClientAssertion(
+    clientId,
+    kid,
+    TOKEN_ENDPOINT
+  );
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    client_assertion_type:
+      "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    client_assertion: clientAssertion,
+  }).toString();
+
+  const res = await tlsFetch(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Refresh token error ${res.status}: ${text}`);
+  }
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    expires_in?: number;
+    refresh_token_expires_in?: number;
+    refresh_expires_in?: number;
+  };
+  if (typeof data.expires_in === "string") {
+    data.expires_in = Number.parseInt(data.expires_in, 10);
+  }
+  const refreshExpIn = data.refresh_token_expires_in ?? data.refresh_expires_in;
+  if (typeof refreshExpIn === "string") {
+    (data as { refresh_token_expires_in?: number }).refresh_token_expires_in =
+      Number.parseInt(refreshExpIn, 10);
+  }
+  return {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_in: data.expires_in,
+    refresh_token_expires_in: (data as { refresh_token_expires_in?: number })
+      .refresh_token_expires_in,
+  };
+}
+
+/**
+ * Nếu refresh_token là JWT, decode payload và trả về thời điểm hết hạn (ms, Unix timestamp).
+ * Nếu không phải JWT hoặc không có claim exp thì trả về null.
+ */
+export function getRefreshTokenExpiryFromJwt(refreshToken: string): number | null {
+  try {
+    const parts = refreshToken.split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8")
+    ) as { exp?: number };
+    if (typeof payload.exp === "number") return payload.exp * 1000;
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export async function getAccounts(

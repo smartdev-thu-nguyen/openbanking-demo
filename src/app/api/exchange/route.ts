@@ -43,12 +43,15 @@ export async function POST(request: NextRequest) {
   cookieStore.delete("ob_state");
 
   try {
-    const { access_token } = await exchangeCodeForToken(
+    const { access_token, refresh_token, expires_in } = await exchangeCodeForToken(
       code,
       redirectUri,
       clientId,
       kid
     );
+    // expires_in = số giây đến khi access_token hết hạn (OAuth2)
+    const expires_at = typeof expires_in === "number" ? Date.now() + expires_in * 1000 : null;
+    console.log("access_token: ", access_token, "expires_in:", expires_in, "expires_at:", expires_at ? new Date(expires_at).toISOString() : "unknown");
     const accounts = await getAccounts(access_token, fapiFinancialId);
     const allTransactions: { accountId: string; transactions: TransactionItem[] }[] = [];
 
@@ -64,6 +67,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       accounts,
       transactionsByAccount: allTransactions,
+      // Thời gian hết hạn access_token (client có thể dùng để refresh hoặc re-consent)
+      expires_in: expires_in ?? null,
+      expires_at: expires_at ?? null,
+      // Refresh token (nếu HSBC trả về) — dùng để lấy access_token mới khi hết hạn
+      refresh_token: refresh_token ?? null,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
